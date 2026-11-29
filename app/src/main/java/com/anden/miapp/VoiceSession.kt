@@ -299,8 +299,11 @@ object VoiceSession {
             }
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
                 say("Andén necesita permiso para usar el micrófono. Actívalo en los ajustes del móvil.") { stop() }
-            else ->
-                say("El reconocimiento de voz no está disponible ahora. Comprueba tu conexión e inténtalo de nuevo.") { stop() }
+            else -> {
+                // Fallo puntual (red, audio, cliente…): se reintenta un par de veces antes de rendirse
+                if (busyRetries++ < 2) main.postDelayed({ listen() }, 900)
+                else say("El reconocimiento de voz no está disponible ahora (error ${code}). Pulsa el botón del micrófono para intentarlo de nuevo.") { stop() }
+            }
         }
     }
 
