@@ -57,7 +57,7 @@ private val TUTORIAL_STEPS = listOf(
     "Andén te lee en voz alta las incidencias de una estación: ascensores y escaleras averiados, retrasos, obras y mantenimiento, huelgas y autobuses sustitutorios.",
     "Para activarlo, ve a Ajustes, sección Accesibilidad por voz, y enciende Control por voz e Información por audio. También puedes pulsar Activar ahora.",
     "Con el control por voz activado aparece un botón de micrófono abajo a la derecha. Púlsalo, acepta el permiso del micrófono la primera vez, y habla tras el pitido. Puedes decir una frase completa: salidas de Atocha a Alcalá, el próximo tren a Guadalajara, retrasos en Sants o línea C3.",
-    "Después de cada respuesta puedes decir: más, repite, ayuda, otra estación o salir. Di guardar como mi estación, y la próxima vez bastará decir: salidas de mi estación. Mientras escuchas, Andén te avisa solo si se cancela o se retrasa mucho un tren; di no me avises para evitarlo.",
+    "Después de cada respuesta puedes decir: más, repite, ayuda, otra estación o salir. Di guardar como mi estación, y la próxima vez bastará decir: salidas de mi estación. Para cambiarla, abre otra estación y di de nuevo guardar como mi estación. Mientras escuchas, Andén te avisa solo si se cancela o se retrasa mucho un tren; di no me avises para evitarlo.",
     "Puedes volver a ver este tutorial cuando quieras desde Ajustes.",
 )
 
