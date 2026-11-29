@@ -23,7 +23,7 @@ private class Ear(private val ctx: Context) {
         val r = SpeechRecognizer.createSpeechRecognizer(ctx)
         rec = r
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(results: Bundle) { onText(results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()) }
+            override fun onResults(results: Bundle) { android.util.Log.i("AndenVoz", "resultados: ${results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)}"); onText(results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()) }
             override fun onError(error: Int) { onFail(error) }
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
@@ -78,6 +78,7 @@ object VoiceSession {
     /** Se ha pedido una estación y se espera su tablero para leerlo. */
     var awaiting by mutableStateOf(false)
         private set
+    private var awaitingId: String? = null
     private var topic: Topic? = null
     private var offset = 0
     private var hasMore = false
@@ -93,6 +94,9 @@ object VoiceSession {
 
     /** ¿Debe MapScreen entregar el tablero de la estación abierta a la conversación (y no leer el resumen largo)? */
     fun wantsBoard() = active || awaiting
+
+    /** Mientras se espera una estación concreta, solo vale el tablero de esa (no el de la que aún estuviera abierta). */
+    fun acceptsBoard(s: Station) = !awaiting || s.id == awaitingId
 
     fun start(context: Context, continuous: Boolean) {
         ctx = context.applicationContext
@@ -154,7 +158,7 @@ object VoiceSession {
     }
 
     private fun openStation(s: Station) {
-        station = s; board = null; topic = null; awaiting = true
+        station = s; board = null; topic = null; awaiting = true; awaitingId = s.id
         listening = false
         // La estación se abre en el mapa; cuando llega su tablero, MapScreen llama a onBoard
         open(s)
@@ -188,6 +192,7 @@ object VoiceSession {
 
     private fun listen() {
         val c = ctx ?: return
+        android.util.Log.i("AndenVoz", "listen(): active=$active debug=$debug")
         if (!active || debug) return
         // Pitido corto: ya puedes hablar. Se espera un instante para que el micrófono no lo recoja.
         runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70).startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
@@ -195,6 +200,7 @@ object VoiceSession {
             if (!active) return@postDelayed
             val e = ear ?: Ear(c).also { ear = it }
             listening = true
+            android.util.Log.i("AndenVoz", "escuchando…")
             e.listen(
                 onText = { phrases -> main.post { busyRetries = 0; onHeard(phrases) } },
                 onFail = { code -> main.post { onFail(code) } },
@@ -204,6 +210,7 @@ object VoiceSession {
 
     private fun onFail(code: Int) {
         listening = false
+        android.util.Log.w("AndenVoz", "error del reconocedor: $code")
         when (code) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 idle++

@@ -190,6 +190,7 @@ internal fun plural(n: Int, one: String, many: String) = if (n == 1) "$n $one" e
 
 internal fun spokenText(raw: String, max: Int = 260): String {
     var t = raw.replace(Regex("https?://\\S+"), " ").replace(Regex("#\\w+"), " ").replace("#", " ").replace(Regex("\\s+"), " ").trim()
+        .trimStart('-', '–', '—', ':', ';', ',', '.', ' ')
     if (t.length > max) {
         val cut = t.lastIndexOf('.', max).takeIf { it > 80 } ?: t.lastIndexOf(' ', max).takeIf { it > 0 } ?: max
         t = t.substring(0, cut).trimEnd(',', ';', ' ') + "."

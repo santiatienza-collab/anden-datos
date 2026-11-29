@@ -424,6 +424,7 @@ fun MapScreen(
         val st = station
         if (st == null) { spokenFor = null; return@LaunchedEffect }
         val voice = VoiceSession.wantsBoard()
+        if (voice && !VoiceSession.acceptsBoard(st)) return@LaunchedEffect // se espera otra estación: aún no es la de esta ficha
         if (!(audio || voice) || (spokenFor == st.id && !VoiceSession.awaiting)) return@LaunchedEffect
         val b = board?.takeIf { it.station.id == st.id }
         if (b != null) {

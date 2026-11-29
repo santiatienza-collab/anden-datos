@@ -104,4 +104,11 @@ class VoiceDialogTest {
         assertTrue(text, "Próxima salida: a las 13:32, línea C7" in text)
         assertTrue(text, text.length < 260)
     }
+
+    @Test fun `los avisos no empiezan con guiones ni signos sueltos`() {
+        val aviso = StationAlert("a", "- - Por causas operativas se suspende la circulación.", AlertCategory.Disruption, null, false)
+        val b = StationBoard(st, true, AccessibilitySummary(false, 0, 0, 0), listOf(aviso), emptyList(), emptyList())
+        val (text, _) = alertsTopic(st, b, emptyList()).page(0)
+        assertTrue(text, "Incidencia: Por causas operativas se suspende la circulación." in text)
+    }
 }
