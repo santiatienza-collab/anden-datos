@@ -24,6 +24,10 @@ object VoicePrefs {
     fun setAudioInfo(c: Context, on: Boolean) = p(c).edit().putBoolean("audio_info", on).apply()
     fun tutorialSeen(c: Context) = p(c).getBoolean("voice_tutorial_seen", false)
     fun setTutorialSeen(c: Context) = p(c).edit().putBoolean("voice_tutorial_seen", true).apply()
+
+    /** Cuántas conversaciones por voz se han abierto: las primeras veces el mensaje inicial incluye un ejemplo. */
+    fun voiceSessions(c: Context) = p(c).getInt("voice_sessions", 0)
+    fun countVoiceSession(c: Context) = p(c).edit().putInt("voice_sessions", voiceSessions(c) + 1).apply()
 }
 
 /**
@@ -134,7 +138,7 @@ private val FILLER = setOf(
     "pon", "ponme", "muestrame", "mostrar", "informacion", "sobre", "info", "parada", "cercanias", "tren", "trenes", "por", "favor", "que", "como", "esta",
 )
 
-private fun levenshtein(a: String, b: String): Int {
+internal fun levenshtein(a: String, b: String): Int {
     if (a == b) return 0
     var prev = IntArray(b.length + 1) { it }
     for (i in 1..a.length) {

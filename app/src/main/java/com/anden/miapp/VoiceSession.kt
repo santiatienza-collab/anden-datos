@@ -79,6 +79,8 @@ object VoiceSession {
     var awaiting by mutableStateOf(false)
         private set
     private var awaitingId: String? = null
+    /** Pregunta hecha junto al nombre de una estación nueva («salidas de Sants»): se contesta en cuanto llega su tablero. */
+    private var pending: VoiceRequest? = null
     private var topic: Topic? = null
     private var offset = 0
     private var hasMore = false
@@ -103,12 +105,15 @@ object VoiceSession {
         this.continuous = continuous
         active = continuous
         idle = 0; busyRetries = 0
-        station = null; board = null; topic = null; awaiting = false
-        if (continuous) say("Dime el nombre de la estación.") else say("Di el nombre de la estación.") { VoiceControl.launcher?.invoke() }
+        station = null; board = null; topic = null; awaiting = false; pending = null
+        val firstTimes = VoicePrefs.voiceSessions(context) < 3
+        VoicePrefs.countVoiceSession(context)
+        val ask = if (firstTimes) "¿Qué estación? Puedes decir, por ejemplo: salidas de Atocha." else "¿Qué estación?"
+        if (continuous) say(ask) else say(ask) { VoiceControl.launcher?.invoke() }
     }
 
     fun stop() {
-        active = false; listening = false; awaiting = false
+        active = false; listening = false; awaiting = false; pending = null
         ear?.cancel()
         Speaker.stop()
     }
@@ -117,44 +122,64 @@ object VoiceSession {
     fun onHeard(phrases: List<String>) {
         listening = false
         idle = 0
+        val req = parseRequest(phrases)
         val st = station
         val b = board
-        if (st == null || b == null) { heardStation(phrases); return }
-        val now = System.currentTimeMillis() / 1000
-        when (parseIntent(phrases)) {
-            VoiceIntent.Departures -> readTopic(departuresTopic(b, now))
-            VoiceIntent.Arrivals -> readTopic(arrivalsTopic(b, now))
-            VoiceIntent.Delays -> readTopic(delaysTopic(b, now))
-            VoiceIntent.Accessibility -> readTopic(accessibilityTopic(b))
-            VoiceIntent.Alerts -> readTopic(alertsTopic(st, b, alerts()))
+
+        // Órdenes de la conversación: valen siempre
+        when (req.intent) {
+            VoiceIntent.Exit -> { say("De acuerdo, hasta luego.") { stop() }; return }
+            VoiceIntent.Stop -> { Speaker.stop(); listen(); return }
+            VoiceIntent.Help -> { say(VOICE_HELP); return }
+            VoiceIntent.OtherStation -> { station = null; board = null; topic = null; pending = null; say("¿Qué estación?"); return }
+            VoiceIntent.Repeat -> { say(lastText.ifBlank { VOICE_PROMPT }); return }
             VoiceIntent.More -> {
                 val t = topic
-                if (t == null || !hasMore) say("No hay más. $VOICE_PROMPT")
-                else { offset = t.next(offset); readPage() }
+                if (t == null || !hasMore) say("No hay más. $VOICE_PROMPT") else { offset = t.next(offset); readPage() }
+                return
             }
-            VoiceIntent.Repeat -> say(lastText.ifBlank { VOICE_PROMPT })
-            VoiceIntent.Help -> say(VOICE_HELP)
-            VoiceIntent.OtherStation -> { station = null; board = null; topic = null; say("Dime el nombre de la estación.") }
-            VoiceIntent.Stop -> { Speaker.stop(); listen() }
-            VoiceIntent.Exit -> say("De acuerdo, hasta luego.") { stop() }
-            VoiceIntent.Unknown -> {
-                // ¿Es el nombre de otra estación?
-                val other = matchStation(phrases, stations())
-                if (other != null && other.id != st.id) openStation(other) else say("No te he entendido. $VOICE_PROMPT")
-            }
+            else -> {}
         }
-    }
 
-    private fun heardStation(phrases: List<String>) {
-        val list = stations()
-        val st = matchStation(phrases, list)
-        if (st != null) { openStation(st); return }
+        // ¿Nombra una estación? («salidas de Sants», «Atocha»…)
+        val named = req.station?.let { matchStation(listOf(it), stations()) }
+        if (named != null && named.id != st?.id) {
+            pending = req.takeIf { it.isQuestion }
+            openStation(named)
+            return
+        }
+        // Pregunta sobre la estación abierta (o repite el resumen si solo dijo su nombre)
+        if (st != null && b != null) {
+            when {
+                req.isQuestion -> answer(req, st, b, header = null)
+                named != null -> say(briefText(st, b, alerts(), System.currentTimeMillis() / 1000) + " " + VOICE_PROMPT)
+                else -> say("No te he entendido. $VOICE_PROMPT")
+            }
+            return
+        }
+        // Aún no hay estación
         val heard = phrases.firstOrNull().orEmpty()
         say(when {
-            list.isEmpty() -> "Los datos de las estaciones todavía se están cargando. Inténtalo de nuevo en unos segundos."
-            heard.isBlank() -> "No te he entendido. Dime el nombre de la estación."
-            else -> "No he encontrado la estación $heard. Dime otra vez el nombre de la estación."
+            stations().isEmpty() -> "Los datos de las estaciones todavía se están cargando. Inténtalo de nuevo en unos segundos."
+            heard.isBlank() -> "No te he entendido. ¿Qué estación?"
+            req.station != null -> "No he encontrado la estación ${req.station}. Dime otra vez el nombre de la estación."
+            req.isQuestion -> "¿De qué estación? Dime su nombre."
+            else -> "No te he entendido. ¿Qué estación?"
         })
+    }
+
+    /** Contesta una pregunta sobre la estación [st]; [header] (p. ej. «Estación de Sants.») va delante si se acaba de abrir. */
+    private fun answer(req: VoiceRequest, st: Station, b: StationBoard, header: String?) {
+        val now = System.currentTimeMillis() / 1000
+        val size = if (req.singular) 1 else 3
+        val t = when (req.effective) {
+            VoiceIntent.Departures -> departuresTopic(b, now, req.place, req.line, size)
+            VoiceIntent.Arrivals -> arrivalsTopic(b, now, req.place, req.line, size)
+            VoiceIntent.Delays -> delaysTopic(b, now, req.place, req.line)
+            VoiceIntent.Accessibility -> accessibilityTopic(b)
+            else -> alertsTopic(st, b, alerts())
+        }
+        readTopic(t, header)
     }
 
     private fun openStation(s: Station) {
@@ -169,16 +194,19 @@ object VoiceSession {
         station = s; board = b
         topic = null; offset = 0; hasMore = false
         awaiting = false
-        say(briefText(s, b, alerts(), System.currentTimeMillis() / 1000) + " " + VOICE_PROMPT)
+        val req = pending
+        pending = null
+        if (req != null) answer(req, s, b, header = "Estación de ${s.name}.")
+        else say(briefText(s, b, alerts(), System.currentTimeMillis() / 1000) + " " + VOICE_PROMPT)
     }
 
-    private fun readTopic(t: Topic) { topic = t; offset = 0; readPage() }
+    private fun readTopic(t: Topic, header: String? = null) { topic = t; offset = 0; readPage(header) }
 
-    private fun readPage() {
+    private fun readPage(header: String? = null) {
         val t = topic ?: return
         val (text, more) = t.page(offset)
         hasMore = more
-        say(text + if (more) " ¿Quieres más?" else " $VOICE_PROMPT")
+        say((if (header != null) "$header " else "") + text + if (more) " ¿Quieres más?" else " $VOICE_PROMPT")
         lastText = text
     }
 

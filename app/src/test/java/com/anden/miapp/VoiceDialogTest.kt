@@ -111,4 +111,101 @@ class VoiceDialogTest {
         val (text, _) = alertsTopic(st, b, emptyList()).page(0)
         assertTrue(text, "Incidencia: Por causas operativas se suspende la circulación." in text)
     }
+
+    // ───────── Fase 2: frase completa, destino y línea ─────────
+    private fun req(vararg frases: String) = parseRequest(frases.toList())
+
+    @Test fun `una frase completa trae estacion, pregunta y destino`() {
+        val r = req("salidas de Atocha hacia Guadalajara")
+        assertEquals(VoiceIntent.Departures, r.intent)
+        assertEquals("atocha", r.station)
+        assertEquals("guadalajara", r.place)
+    }
+
+    @Test fun `el proximo tren a un destino`() {
+        val r = req("el próximo tren a Alcalá de Henares")
+        assertEquals(VoiceIntent.Departures, r.intent)
+        assertEquals(null, r.station)
+        assertEquals("alcala henares", r.place)
+        assertTrue(r.singular)
+    }
+
+    @Test fun `retrasos en una estacion`() {
+        val r = req("retrasos en Sants")
+        assertEquals(VoiceIntent.Delays, r.intent)
+        assertEquals("sants", r.station)
+        assertEquals(null, r.place)
+    }
+
+    @Test fun `llegadas desde un origen`() {
+        val r = req("llegadas desde Chamartín")
+        assertEquals(VoiceIntent.Arrivals, r.intent)
+        assertEquals("chamartin", r.place)
+        assertEquals(null, r.station)
+    }
+
+    @Test fun `una linea sola se entiende como salidas de esa linea`() {
+        listOf("línea C3", "la c 3", "C3").forEach { f ->
+            val r = req(f)
+            assertEquals(f, "c3", r.line)
+            assertEquals(f, VoiceIntent.Departures, r.effective)
+        }
+        assertEquals("r2s", req("salidas de la R2S").line)
+    }
+
+    @Test fun `solo el nombre de una estacion no es una pregunta`() {
+        val r = req("Atocha")
+        assertEquals("atocha", r.station)
+        assertFalse(r.isQuestion)
+    }
+
+    @Test fun `a que hora sale no se confunde con un destino`() {
+        val r = req("a qué hora sale el tren")
+        assertEquals(VoiceIntent.Departures, r.intent)
+        assertEquals(null, r.place)
+    }
+
+    @Test fun `el destino encaja con el nombre largo de la estacion`() {
+        assertTrue(placeMatches("alcala", "Alcalá de Henares"))
+        assertTrue(placeMatches("chamartin", "Madrid-Chamartín-Clara Campoamor"))
+        assertTrue(placeMatches("guadalajara", "Guadalajara"))
+        assertFalse(placeMatches("alcala", "Guadalajara"))
+        assertFalse(placeMatches("", "Guadalajara"))
+    }
+
+    private fun rows() = listOf(
+        row("C7", "13:32", 21, BoardStatus.Delayed, "Alcalá de Henares"),
+        row("C2", "13:40", 0, BoardStatus.OnTime, "Guadalajara"),
+        row("C7", "13:50", 0, BoardStatus.OnTime, "Alcalá de Henares"),
+        row("C3", "13:55", 3, BoardStatus.OnTime, "Aranjuez"),
+    )
+
+    @Test fun `las salidas se filtran por destino y por linea`() {
+        val b = board(rows())
+        val (porDestino, _) = departuresTopic(b, 1_000, place = "alcala").page(0)
+        assertTrue(porDestino, porDestino.startsWith("Próximas salidas a Alcala."))
+        assertTrue(porDestino, "13:32" in porDestino && "13:50" in porDestino && "Guadalajara" !in porDestino)
+        val (porLinea, _) = departuresTopic(b, 1_000, line = "c3").page(0)
+        assertTrue(porLinea, "Próximas salidas de la línea C3." in porLinea && "Aranjuez" in porLinea && "Alcalá" !in porLinea)
+    }
+
+    @Test fun `si no hay trenes a ese destino lo dice`() {
+        val (t, more) = departuresTopic(board(rows()), 1_000, place = "valencia").page(0)
+        assertEquals("No hay salidas a Valencia en las próximas horas.", t)
+        assertFalse(more)
+    }
+
+    @Test fun `el proximo es uno solo y mas da el siguiente`() {
+        val t = departuresTopic(board(rows()), 1_000, place = "alcala", pageSize = 1)
+        val (p1, more1) = t.page(0)
+        assertTrue(p1, "13:32" in p1 && "13:50" !in p1)
+        assertTrue(more1)
+        val (p2, _) = t.page(t.next(0))
+        assertTrue(p2, "13:50" in p2)
+    }
+
+    @Test fun `los retrasos tambien se pueden filtrar por linea`() {
+        val (t, _) = delaysTopic(board(rows()), 1_000, line = "c7").page(0)
+        assertTrue(t, "13:32" in t && "21 minutos" in t && "13:50" !in t)
+    }
 }

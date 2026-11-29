@@ -37,6 +37,68 @@ fun parseIntent(phrases: List<String>): VoiceIntent {
     return VoiceIntent.Unknown
 }
 
+/**
+ * Una frase completa de la persona: qué pregunta (intención), de qué estación, y opcionalmente un destino/origen y una línea.
+ * Ej.: «salidas de Atocha hacia Guadalajara», «el próximo tren a Alcalá», «retrasos en Sants», «línea C3», «llegadas desde Chamartín».
+ */
+data class VoiceRequest(
+    val intent: VoiceIntent,
+    val station: String?,
+    val place: String?,
+    val line: String?,
+    /** Pidió «el próximo» (uno solo), no «las salidas». */
+    val singular: Boolean,
+) {
+    /** Es una pregunta sobre trenes/avisos (hay que contestarla), no solo el nombre de una estación. */
+    val isQuestion get() = intent in setOf(VoiceIntent.Departures, VoiceIntent.Arrivals, VoiceIntent.Delays, VoiceIntent.Accessibility, VoiceIntent.Alerts) || place != null || line != null
+    /** Intención efectiva: si solo dijo un destino o una línea, se entiende que quiere las salidas. */
+    val effective get() = if (intent == VoiceIntent.Unknown && (place != null || line != null)) VoiceIntent.Departures else intent
+}
+
+private val NOISE = setOf(
+    "salida", "salidas", "sale", "salen", "llegada", "llegadas", "llega", "llegan", "retraso", "retrasos", "retrasado", "retrasados", "cancelado", "cancelados",
+    "tren", "trenes", "proximo", "proximos", "proxima", "proximas", "siguiente", "siguientes", "primer", "cuando", "cuanto", "hay", "ascensor", "ascensores",
+    "escalera", "escaleras", "aviso", "avisos", "huelga", "huelgas", "obra", "obras", "horario", "horarios", "informacion", "dime", "dame", "quiero", "saber",
+    "ver", "consulta", "consultar", "ponme", "abre", "abrir", "estado", "como", "esta", "estan", "funcionan", "funciona", "que", "hora", "ahora", "me",
+    "puedes", "decir", "decirme", "mi", "linea", "problemas", "problema", "mecanicas", "mecanica", "accesibilidad", "incidencias", "incidencia", "autobuses", "autobus",
+)
+private val ARTICLES = setOf("de", "del", "la", "el", "los", "las", "en", "un", "una", "por", "favor", "al", "estacion", "para", "con")
+private val PLACE_MARKERS = setOf("hacia", "destino", "desde", "procedente", "procedentes", "origen")
+private val LINE_RX = Regex("""\b(?:linea )?((?:c|r|rg|ld|md|av|mi)) ?(\d{1,2}[a-z]?)\b""")
+
+/** Descompone lo que ha dicho la persona (se usa la primera alternativa del reconocedor que aporte algo). */
+fun parseRequest(phrases: List<String>): VoiceRequest {
+    var fallback: VoiceRequest? = null
+    for (ph in phrases) {
+        val intent = parseIntent(listOf(ph))
+        var t = " " + vnorm(ph) + " "
+        // Línea («línea C3», «la c 3», «R2S»)
+        var line: String? = null
+        LINE_RX.find(t)?.let { m -> line = (m.groupValues[1] + m.groupValues[2]); t = t.replace(m.value, " ") }
+        val singular = Regex(" (el )?(proximo|siguiente|primer) (tren|salida)").containsMatchIn(t) && !t.contains("proximos") && !t.contains("siguientes")
+        val w = t.split(' ').filter { it.isNotEmpty() }
+        // Destino/origen: lo que sigue a «a», «hacia», «destino», «desde», «procedente de»… (con «a» solo si no es «a qué hora» / «a las»)
+        var cut = -1
+        for (i in w.indices) {
+            val x = w[i]
+            val next = w.getOrNull(i + 1)
+            if (x in PLACE_MARKERS || (x == "a" && next != null && next !in setOf("que", "las", "la", "los", "el", "ver", "saber"))) { cut = i; break }
+        }
+        val stationTokens = (if (cut >= 0) w.subList(0, cut) else w).filter { it !in NOISE && it !in ARTICLES }
+        val placeTokens = if (cut >= 0) w.subList(cut + 1, w.size).filter { it !in NOISE && it !in ARTICLES && it !in PLACE_MARKERS } else emptyList()
+        val req = VoiceRequest(
+            intent = intent,
+            station = stationTokens.joinToString(" ").ifBlank { null },
+            place = placeTokens.joinToString(" ").ifBlank { null },
+            line = line,
+            singular = singular,
+        )
+        if (req.intent != VoiceIntent.Unknown || req.station != null || req.place != null || req.line != null) return req
+        if (fallback == null) fallback = req
+    }
+    return fallback ?: VoiceRequest(VoiceIntent.Unknown, null, null, null, false)
+}
+
 /** Una respuesta con varias frases que se leen por páginas («más» lee la siguiente). */
 class Topic(val intro: String, val items: List<String>, val none: String, private val pageSize: Int = 3) {
     /** Texto de la página que empieza en [offset] (la introducción solo va en la primera) y si quedan más frases. */
@@ -62,24 +124,61 @@ private fun rowSentence(r: BoardRow, arrival: Boolean): String {
     return "A las ${r.expectedTime}, $line$place$state."
 }
 
-fun departuresTopic(board: StationBoard, now: Long) = Topic(
-    "Próximas salidas.", upcoming(board.departures, now).map { rowSentence(it, false) },
-    if (board.scheduleReady) "No hay salidas publicadas para esta estación ahora mismo." else "Los horarios de esta estación se están cargando.",
-)
+/** Clave de una línea para comparar: «C 3», «c3» y «C3» son la misma. */
+fun lineKey(l: String) = vnorm(l).replace(" ", "")
 
-fun arrivalsTopic(board: StationBoard, now: Long) = Topic(
-    "Próximas llegadas.", upcoming(board.arrivals, now).map { rowSentence(it, true) },
-    if (board.scheduleReady) "No hay llegadas publicadas para esta estación ahora mismo." else "Los horarios de esta estación se están cargando.",
-)
+/** ¿El nombre de un destino u origen encaja con lo que dijo la persona? «Alcalá» encaja con «Alcalá de Henares». */
+fun placeMatches(query: String, name: String): Boolean {
+    val q = vnorm(query).split(' ').filter { it.isNotEmpty() && it !in setOf("de", "la", "el", "los", "las", "del", "estacion") }
+    val n = vnorm(name).split(' ').filter { it.isNotEmpty() }
+    if (q.isEmpty() || n.isEmpty()) return false
+    return q.all { w -> n.any { it == w || (w.length >= 4 && it.startsWith(w)) || levenshtein(w, it) <= maxOf(1, w.length / 4) } }
+}
 
-fun delaysTopic(board: StationBoard, now: Long): Topic {
-    val next = upcoming(board.departures, now).take(10)
+private fun filtered(rows: List<BoardRow>, now: Long, place: String?, line: String?): List<BoardRow> {
+    var r = upcoming(rows, now)
+    if (line != null) r = r.filter { it.line?.let { l -> lineKey(l) == lineKey(line) } == true }
+    if (place != null) r = r.filter { it.otherEnd?.let { e -> placeMatches(place, e) } == true }
+    return r
+}
+
+private fun filterLabel(place: String?, line: String?, arrival: Boolean): String {
+    val bits = ArrayList<String>()
+    if (line != null) bits += "de la línea ${line.uppercase()}"
+    if (place != null) bits += (if (arrival) "procedentes de " else "a ") + place.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+    return bits.joinToString(" ")
+}
+
+fun departuresTopic(board: StationBoard, now: Long, place: String? = null, line: String? = null, pageSize: Int = 3): Topic {
+    val label = filterLabel(place, line, false)
+    return Topic(
+        "Próximas salidas" + (if (label.isNotEmpty()) " $label" else "") + ".", filtered(board.departures, now, place, line).map { rowSentence(it, false) },
+        if (label.isNotEmpty()) "No hay salidas $label en las próximas horas."
+        else if (board.scheduleReady) "No hay salidas publicadas para esta estación ahora mismo." else "Los horarios de esta estación se están cargando.",
+        pageSize,
+    )
+}
+
+fun arrivalsTopic(board: StationBoard, now: Long, place: String? = null, line: String? = null, pageSize: Int = 3): Topic {
+    val label = filterLabel(place, line, true)
+    return Topic(
+        "Próximas llegadas" + (if (label.isNotEmpty()) " $label" else "") + ".", filtered(board.arrivals, now, place, line).map { rowSentence(it, true) },
+        if (label.isNotEmpty()) "No hay llegadas $label en las próximas horas."
+        else if (board.scheduleReady) "No hay llegadas publicadas para esta estación ahora mismo." else "Los horarios de esta estación se están cargando.",
+        pageSize,
+    )
+}
+
+fun delaysTopic(board: StationBoard, now: Long, place: String? = null, line: String? = null): Topic {
+    val next = filtered(board.departures, now, place, line).take(10)
     val bad = next.filter { it.status == BoardStatus.Cancelled || (it.delayMin ?: 0) >= 5 }
+    val label = filterLabel(place, line, false)
+    val of = if (label.isNotEmpty()) " $label" else ""
     val none = when {
-        next.isEmpty() -> "No hay salidas publicadas ahora mismo, así que no puedo decirte los retrasos."
-        else -> "Las próximas ${next.size} salidas no tienen retrasos importantes."
+        next.isEmpty() -> "No hay salidas$of publicadas ahora mismo, así que no puedo decirte los retrasos."
+        else -> "Las próximas ${next.size} salidas$of no tienen retrasos importantes."
     }
-    return Topic("De las próximas ${next.size} salidas, ${plural(bad.size, "tiene problemas", "tienen problemas")}.", bad.map { rowSentence(it, false) }, none)
+    return Topic("De las próximas ${next.size} salidas$of, ${plural(bad.size, "tiene problemas", "tienen problemas")}.", bad.map { rowSentence(it, false) }, none)
 }
 
 fun accessibilityTopic(board: StationBoard) = Topic("", accessibilitySentences(board), "No constan avisos de ascensores o escaleras averiados.")
@@ -108,4 +207,5 @@ fun briefText(station: Station, board: StationBoard, alerts: List<AlertItem>, no
 
 const val VOICE_PROMPT = "Puedes decir: salidas, llegadas, retrasos, ascensores, avisos, o ayuda."
 const val VOICE_HELP = "Puedes decir: salidas, para las próximas salidas. Llegadas. Retrasos, para ver solo los trenes con problemas. " +
-    "Ascensores. Avisos, para huelgas, obras y autobuses. Más, para seguir con la lista. Repite. Otra estación. Y salir, para terminar."
+    "Ascensores. Avisos, para huelgas, obras y autobuses. También puedes concretar: salidas a Alcalá, llegadas desde Guadalajara, o línea C3. " +
+    "Más, para seguir con la lista. Repite. Otra estación. Y salir, para terminar."
