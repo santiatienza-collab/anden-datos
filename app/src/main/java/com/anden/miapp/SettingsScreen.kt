@@ -119,7 +119,7 @@ fun SettingsScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Control por voz", color = AndenWhite, fontSize = 15.sp)
-                    Text("Aparece un botón de micrófono: di el nombre de una estación y la app la abre.", color = Gray400, fontSize = 12.sp)
+                    Text("Aparece un botón de micrófono: pregunta por salidas, llegadas, retrasos o avisos de una estación y la app te contesta.", color = Gray400, fontSize = 12.sp)
                 }
                 Switch(
                     checked = voiceControl, onCheckedChange = onVoiceControl,

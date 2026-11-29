@@ -45,7 +45,7 @@ fun MicButton(onClick: () -> Unit, listening: Boolean = false, active: Boolean =
     val desc = when {
         listening -> "Escuchando. Habla ahora."
         active -> "Conversación por voz abierta. Pulsa para terminarla."
-        else -> "Pedir una estación por voz. Pulsa y di el nombre de la estación."
+        else -> "Conversación por voz. Pulsa, espera el pitido y pregunta, por ejemplo: salidas de Atocha."
     }
     Box(
         modifier.size(56.dp).clip(CircleShape).background(if (listening) Color(0xFFFF1744) else AndenYellow).clickable(onClick = onClick)
@@ -57,7 +57,7 @@ fun MicButton(onClick: () -> Unit, listening: Boolean = false, active: Boolean =
 private val TUTORIAL_STEPS = listOf(
     "Andén te lee en voz alta las incidencias de una estación y contesta a tus preguntas sobre trenes.",
     "Actívalo en Ajustes, sección Accesibilidad por voz (Control por voz e Información por audio), o pulsa Activar ahora.",
-    "Pulsa el botón del micrófono, acepta el permiso la primera vez, espera el pitido y habla. Mira abajo qué puedes decir.",
+    "Pulsa el botón amarillo del micrófono (abajo a la derecha), acepta el permiso la primera vez, espera el pitido y habla. Mira abajo qué puedes decir.",
 )
 
 /** Tarjetas de comandos: icono, lo que se dice y para qué sirve. */
@@ -86,7 +86,15 @@ fun VoiceTutorialDialog(onClose: (enable: Boolean) -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TUTORIAL_STEPS.forEachIndexed { i, t ->
-                    Text("${i + 1}. $t", color = AndenWhite, fontSize = 15.sp, lineHeight = 21.sp)
+                    if (i == 2) {
+                        // El botón amarillo del micrófono, tal como aparece en la app
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Box(Modifier.size(56.dp).clip(CircleShape).background(AndenYellow), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Mic, null, tint = Gray950, modifier = Modifier.size(30.dp))
+                            }
+                            Text("${i + 1}. $t", color = AndenWhite, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f))
+                        }
+                    } else Text("${i + 1}. $t", color = AndenWhite, fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 Spacer(Modifier.height(4.dp))
                 Text("Todos los comandos de voz", color = AndenYellow, fontSize = 16.sp, fontWeight = FontWeight.Bold)

@@ -166,7 +166,7 @@
   const TUTORIAL = [
     'Andén te lee en voz alta las incidencias de una estación y contesta a tus preguntas sobre trenes.',
     'Enciende Control por voz e Información por audio en este panel, o pulsa Activar ahora.',
-    'Pulsa el botón de micrófono (o la tecla V), acepta el permiso la primera vez, espera el pitido y habla. Mira abajo qué puedes decir.',
+    'Pulsa el botón amarillo del micrófono (o la tecla V), abajo a la derecha, acepta el permiso la primera vez, espera el pitido y habla. Mira abajo qué puedes decir.',
   ];
 
   const COMMANDS = [
@@ -185,7 +185,8 @@
   const mic = document.createElement('button');
   mic.id = 'voz-mic'; mic.type = 'button'; mic.hidden = true;
   mic.setAttribute('aria-label', 'Conversación por voz. Pulsa, espera el pitido y pregunta, por ejemplo: salidas de Atocha. Púlsalo de nuevo para terminar.'); mic.setAttribute('aria-keyshortcuts', 'V');
-  mic.innerHTML = '<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12z"/></svg>';
+  const MIC_SVG = '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12z"/></svg>';
+  mic.innerHTML = MIC_SVG;
   document.body.appendChild(mic);
 
   const btn = document.createElement('button');
@@ -203,7 +204,7 @@
     const srOk = !!SR, ttsOk = !!synth;
     panel.innerHTML =
       '<div class="voz-box"><h2 id="voz-title">Voz para personas invidentes</h2>' +
-      '<ol>' + TUTORIAL.map((t) => '<li>' + esc2(t) + '</li>').join('') + '</ol>' +
+      '<ol>' + TUTORIAL.map((t, i) => '<li>' + (i === 2 ? '<span class="voz-micico" aria-hidden="true">' + MIC_SVG + '</span>' : '') + esc2(t) + '</li>').join('') + '</ol>' +
       '<h3 class="voz-h3">Qué puedes decir</h3><ul class="voz-cards">' + COMMANDS.map(([i, p, d]) => '<li><span class="vi" aria-hidden="true">' + i + '</span><span><b>«' + esc2(p) + '»</b><small>' + esc2(d) + '</small></span></li>').join('') + '</ul>' +
       '<label class="voz-sw"><input type="checkbox" role="switch" id="voz-c"' + (prefs.control ? ' checked' : '') + (srOk ? '' : ' disabled') + '> <span><b>Control por voz</b><small>' +
         (srOk ? 'Aparece un botón de micrófono: pregunta por salidas, llegadas, retrasos o avisos de una estación y la web te contesta.' : 'Tu navegador no admite el reconocimiento de voz. Usa Chrome, Edge o Safari.') + '</small></span></label>' +
