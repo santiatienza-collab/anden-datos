@@ -144,28 +144,14 @@ fun MainScreen(openSection: String? = null, openSignal: String? = null, onOpened
     }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1_000) } }
 
-    // Control por voz: llega lo que ha dicho el usuario → se busca la estación y se abre en el mapa (que la lee en voz alta)
+    // Conversación por voz (ver VoiceSession). El diálogo de voz del sistema (sin permiso de micrófono) entrega aquí lo dicho.
     val stationsNow by rememberUpdatedState(stations)
-    val audioNow by rememberUpdatedState(audioInfo)
+    val alertsNow by rememberUpdatedState(alerts)
     LaunchedEffect(Unit) {
-        VoiceControl.results.collect { phrases ->
-            val st = matchStation(phrases, stationsNow)
-            if (st != null) { pendingStation = st; section = Section.Map }
-            else {
-                val heard = phrases.firstOrNull().orEmpty()
-                val msg = when {
-                    stationsNow.isEmpty() -> "Los datos de las estaciones todavía se están cargando. Inténtalo de nuevo en unos segundos."
-                    heard.isBlank() -> "No he entendido la estación. Pulsa el botón del micrófono para intentarlo de nuevo."
-                    else -> "No he encontrado la estación $heard. Pulsa el botón del micrófono para intentarlo de nuevo."
-                }
-                if (audioNow) Speaker.speak(context, msg) else android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-            }
-        }
+        VoiceSession.bind({ stationsNow }, { alertsNow }) { st -> pendingStation = st; section = Section.Map }
+        VoiceControl.results.collect { phrases -> VoiceSession.onHeard(phrases) }
     }
-    fun askStation() {
-        if (audioInfo) Speaker.speak(context, "Di el nombre de la estación.") { VoiceControl.launcher?.invoke() }
-        else VoiceControl.launcher?.invoke()
-    }
+    fun askStation() { (context as? MainActivity)?.startVoice() }
     if (showTutorial) {
         VoiceTutorialDialog { enable ->
             VoicePrefs.setTutorialSeen(context)
@@ -300,7 +286,7 @@ fun MainScreen(openSection: String? = null, openSignal: String? = null, onOpened
                 }
             }
             if (voiceControl) {
-                MicButton(onClick = ::askStation, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp))
+                MicButton(onClick = ::askStation, listening = VoiceSession.listening, active = VoiceSession.active, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp))
             }
             if (unseen.isNotEmpty() && section != Section.Safety) {
                 CriticalBanner(

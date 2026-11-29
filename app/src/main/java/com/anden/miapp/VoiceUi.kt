@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -39,19 +40,24 @@ import com.anden.miapp.ui.theme.Gray950
 
 /** Botón grande de micrófono para pedir una estación por voz (visible solo con el control por voz activado). */
 @Composable
-fun MicButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun MicButton(onClick: () -> Unit, listening: Boolean = false, active: Boolean = false, modifier: Modifier = Modifier) {
+    val desc = when {
+        listening -> "Escuchando. Habla ahora."
+        active -> "Conversación por voz abierta. Pulsa para terminarla."
+        else -> "Pedir una estación por voz. Pulsa y di el nombre de la estación."
+    }
     Box(
-        modifier.size(56.dp).clip(CircleShape).background(AndenYellow).clickable(onClick = onClick)
-            .semantics { contentDescription = "Pedir una estación por voz. Pulsa y di el nombre de la estación."; role = Role.Button },
+        modifier.size(56.dp).clip(CircleShape).background(if (listening) Color(0xFFFF1744) else AndenYellow).clickable(onClick = onClick)
+            .semantics { contentDescription = desc; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.Mic, null, tint = Gray950, modifier = Modifier.size(30.dp)) }
+    ) { Icon(Icons.Filled.Mic, null, tint = if (listening) AndenWhite else Gray950, modifier = Modifier.size(30.dp)) }
 }
 
 private val TUTORIAL_STEPS = listOf(
     "Andén te lee en voz alta las incidencias de una estación: ascensores y escaleras averiados, retrasos, obras y mantenimiento, huelgas y autobuses sustitutorios.",
     "Para activarlo, ve a Ajustes, sección Accesibilidad por voz, y enciende Control por voz e Información por audio. También puedes pulsar Activar ahora.",
-    "Con el control por voz activado aparece un botón grande de micrófono en el lado derecho de la pantalla. Púlsalo y di el nombre de la estación, por ejemplo: Atocha, o Sants.",
-    "La aplicación abre la estación y te lee la información. En la ficha de la estación, el botón Escuchar la repite.",
+    "Con el control por voz activado aparece un botón de micrófono abajo a la derecha. Púlsalo y di el nombre de la estación, por ejemplo: Atocha, o Sants. La primera vez, el móvil te pedirá permiso para usar el micrófono.",
+    "La aplicación abre la estación y te lee un resumen corto. Después puedes preguntar: salidas, llegadas, retrasos, ascensores o avisos. Di más, para seguir la lista; repite; ayuda, para oír todo lo que puedes pedir; y salir, para terminar.",
     "Puedes volver a ver este tutorial cuando quieras desde Ajustes.",
 )
 

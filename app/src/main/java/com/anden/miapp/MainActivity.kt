@@ -24,6 +24,31 @@ class MainActivity : ComponentActivity() {
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** Permiso de micrófono para la conversación por voz. Si se rechaza, se usa el diálogo de voz del sistema (una pregunta). */
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok && android.speech.SpeechRecognizer.isRecognitionAvailable(this)) VoiceSession.start(this, continuous = true)
+        else {
+            android.widget.Toast.makeText(this, "Sin micrófono propio: se usará el diálogo de voz del sistema.", android.widget.Toast.LENGTH_LONG).show()
+            VoiceSession.start(this, continuous = false)
+        }
+    }
+
+    /** Botón del micrófono: abre o cierra la conversación por voz (pidiendo el permiso de micrófono la primera vez). */
+    fun startVoice() {
+        if (VoiceSession.active) { VoiceSession.stop(); return }
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        when {
+            granted && android.speech.SpeechRecognizer.isRecognitionAvailable(this) -> VoiceSession.start(this, continuous = true)
+            !granted -> askMic.launch(Manifest.permission.RECORD_AUDIO)
+            else -> VoiceSession.start(this, continuous = false) // sin servicio de reconocimiento propio: diálogo del sistema
+        }
+    }
+
+    /** Solo en la versión de depuración: `adb shell am start … --es debug_say "salidas"` simula lo que diría la persona. */
+    private fun handleDebug(i: Intent?) {
+        if (BuildConfig.DEBUG) i?.getStringExtra("debug_say")?.let { VoiceSession.debugSay(this, it) }
+    }
+
     /** Reconocimiento de voz del sistema: devuelve hasta 5 transcripciones de lo que ha dicho el usuario. */
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK) {
@@ -48,6 +73,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         startSection = intent?.getStringExtra(SafetyNotifier.EXTRA_SECTION)
         startSignal = intent?.getStringExtra(SafetyNotifier.EXTRA_SIGNAL)
+        handleDebug(intent)
         VoiceControl.launcher = {
             try { speech.launch(VoiceControl.intent()) }
             catch (e: android.content.ActivityNotFoundException) {
@@ -72,12 +98,13 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         startSection = intent.getStringExtra(SafetyNotifier.EXTRA_SECTION)
         startSignal = intent.getStringExtra(SafetyNotifier.EXTRA_SIGNAL)
+        handleDebug(intent)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         VoiceControl.launcher = null
-        Speaker.stop()
+        VoiceSession.stop()
     }
 
     override fun onStart() {

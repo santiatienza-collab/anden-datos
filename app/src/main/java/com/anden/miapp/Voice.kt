@@ -124,7 +124,7 @@ object Speaker {
 
 // ───────────────────────── Reconocer qué estación se ha pedido ─────────────────────────
 
-private fun vnorm(s: String): String =
+internal fun vnorm(s: String): String =
     Normalizer.normalize(s.lowercase(Locale("es")), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
 
@@ -186,9 +186,9 @@ fun matchStation(phrases: List<String>, stations: List<Station>): Station? {
 
 // ───────────────────────── Lo que se dice al abrir una estación ─────────────────────────
 
-private fun plural(n: Int, one: String, many: String) = if (n == 1) "$n $one" else "$n $many"
+internal fun plural(n: Int, one: String, many: String) = if (n == 1) "$n $one" else "$n $many"
 
-private fun spokenText(raw: String, max: Int = 260): String {
+internal fun spokenText(raw: String, max: Int = 260): String {
     var t = raw.replace(Regex("https?://\\S+"), " ").replace(Regex("#\\w+"), " ").replace("#", " ").replace(Regex("\\s+"), " ").trim()
     if (t.length > max) {
         val cut = t.lastIndexOf('.', max).takeIf { it > 80 } ?: t.lastIndexOf(' ', max).takeIf { it > 0 } ?: max
@@ -198,7 +198,7 @@ private fun spokenText(raw: String, max: Int = 260): String {
     return if (t.endsWith(".") || t.endsWith("!") || t.endsWith("?")) t else "$t."
 }
 
-private fun categoryLead(c: AlertCategory) = when (c) {
+internal fun categoryLead(c: AlertCategory) = when (c) {
     AlertCategory.Strike -> "Huelga: "
     AlertCategory.Works -> "Obras o mantenimiento: "
     AlertCategory.Bus -> "Servicio de autobuses: "
@@ -207,30 +207,26 @@ private fun categoryLead(c: AlertCategory) = when (c) {
     AlertCategory.Other -> "Aviso: "
 }
 
-/**
- * Texto que se lee en voz alta al abrir una estación: accesibilidad (ascensores y escaleras), avisos de la estación y de sus
- * líneas (huelgas, obras y mantenimiento, autobuses sustitutorios, incidencias) y estado de las próximas salidas.
- * Frases cortas y sin símbolos, para que se entienda bien al oírlo.
- */
-fun spokenSummary(station: Station, board: StationBoard, alerts: List<AlertItem>, nowEpoch: Long): String {
-    val parts = ArrayList<String>()
-    parts += "Estación de ${station.name}."
+/** Frases de accesibilidad de la estación (ascensores, escaleras…); vacío si no hay nada averiado. */
+internal fun accessibilityBits(acc: AccessibilitySummary): List<String> {
+    val bits = ArrayList<String>()
+    if (acc.stationInaccessible) bits += "la estación está inaccesible para personas con movilidad reducida"
+    if (acc.elevatorsOut > 0) bits += plural(acc.elevatorsOut, "ascensor fuera de servicio", "ascensores fuera de servicio")
+    if (acc.escalatorsOut > 0) bits += plural(acc.escalatorsOut, "escalera mecánica fuera de servicio", "escaleras mecánicas fuera de servicio")
+    if (acc.otherOut > 0) bits += plural(acc.otherOut, "otro elemento de accesibilidad averiado", "otros elementos de accesibilidad averiados")
+    return bits
+}
 
-    // Accesibilidad
-    val acc = board.accessibility
-    if (acc.any) {
-        val bits = ArrayList<String>()
-        if (acc.stationInaccessible) bits += "la estación está inaccesible para personas con movilidad reducida"
-        if (acc.elevatorsOut > 0) bits += plural(acc.elevatorsOut, "ascensor fuera de servicio", "ascensores fuera de servicio")
-        if (acc.escalatorsOut > 0) bits += plural(acc.escalatorsOut, "escalera mecánica fuera de servicio", "escaleras mecánicas fuera de servicio")
-        if (acc.otherOut > 0) bits += plural(acc.otherOut, "otro elemento de accesibilidad averiado", "otros elementos de accesibilidad averiados")
-        parts += "Atención, accesibilidad: " + bits.joinToString(", ") + "."
-        board.alerts.filter { it.category == AlertCategory.Accessibility }.take(2).forEach { parts += spokenText(it.text, 220) }
-    } else {
-        parts += "No constan avisos de ascensores o escaleras averiados."
-    }
+internal fun accessibilitySentences(board: StationBoard): List<String> {
+    if (!board.accessibility.any) return emptyList()
+    val out = ArrayList<String>()
+    out += "Atención, accesibilidad: " + accessibilityBits(board.accessibility).joinToString(", ") + "."
+    board.alerts.filter { it.category == AlertCategory.Accessibility }.take(2).forEach { out += spokenText(it.text, 220) }
+    return out
+}
 
-    // Avisos: los de la propia estación y los de sus líneas
+/** Avisos que afectan a la estación o a sus líneas (de su región), ordenados por gravedad, como frases listas para leer. */
+internal fun alertSentences(station: Station, board: StationBoard, alerts: List<AlertItem>): List<String> {
     val stationLines = (board.departures + board.arrivals).mapNotNull { it.line }.toSet()
     val stationNorm = vnorm(station.name)
     val seen = HashSet<String>()
@@ -249,7 +245,24 @@ fun spokenSummary(station: Station, board: StationBoard, alerts: List<AlertItem>
             (region == null || a.regions.isEmpty() || region in a.regions) &&
             (a.lines.any { it in stationLines } || a.stationNames.any { vnorm(it).let { n -> n.isNotEmpty() && (n in stationNorm || stationNorm in n) } })
     }.forEach { add(it.category, it.text) }
-    val ordered = spoken.sortedBy { it.first }.map { it.second }
+    return spoken.sortedBy { it.first }.map { it.second }
+}
+
+/**
+ * Texto que se lee en voz alta al abrir una estación: accesibilidad (ascensores y escaleras), avisos de la estación y de sus
+ * líneas (huelgas, obras y mantenimiento, autobuses sustitutorios, incidencias) y estado de las próximas salidas.
+ * Frases cortas y sin símbolos, para que se entienda bien al oírlo.
+ */
+fun spokenSummary(station: Station, board: StationBoard, alerts: List<AlertItem>, nowEpoch: Long): String {
+    val parts = ArrayList<String>()
+    parts += "Estación de ${station.name}."
+
+    // Accesibilidad
+    val accSentences = accessibilitySentences(board)
+    if (accSentences.isNotEmpty()) parts += accSentences else parts += "No constan avisos de ascensores o escaleras averiados."
+
+    // Avisos: los de la propia estación y los de sus líneas
+    val ordered = alertSentences(station, board, alerts)
     if (ordered.isEmpty()) {
         parts += "No hay otros avisos de huelgas, obras, autobuses o incidencias para esta estación."
     } else {

@@ -420,14 +420,16 @@ fun MapScreen(
     // Información por audio: al abrir una estación (por voz o tocándola) se lee en voz alta, una sola vez por apertura
     var spokenFor by remember { mutableStateOf<String?>(null) }
     val alertsNow by rememberUpdatedState(alerts)
-    LaunchedEffect(station?.id, board, boardError, audio) {
+    LaunchedEffect(station?.id, board, boardError, audio, VoiceSession.awaiting, VoiceSession.active) {
         val st = station
         if (st == null) { spokenFor = null; return@LaunchedEffect }
-        if (!audio || spokenFor == st.id) return@LaunchedEffect
+        val voice = VoiceSession.wantsBoard()
+        if (!(audio || voice) || (spokenFor == st.id && !VoiceSession.awaiting)) return@LaunchedEffect
         val b = board?.takeIf { it.station.id == st.id }
         if (b != null) {
             spokenFor = st.id
-            Speaker.speak(context, spokenSummary(st, b, alertsNow, System.currentTimeMillis() / 1000))
+            // Con la conversación por voz abierta se lee un resumen corto y se escucha la siguiente pregunta; si no, el resumen largo
+            if (voice) VoiceSession.onBoard(st, b) else Speaker.speak(context, spokenSummary(st, b, alertsNow, System.currentTimeMillis() / 1000))
         } else if (boardError != null) {
             spokenFor = st.id
             Speaker.speak(context, "Estación de ${st.name}. No he podido cargar la información ahora mismo. Comprueba tu conexión.")
