@@ -108,7 +108,12 @@ object VoiceSession {
         station = null; board = null; topic = null; awaiting = false; pending = null
         val firstTimes = VoicePrefs.voiceSessions(context) < 3
         VoicePrefs.countVoiceSession(context)
-        val ask = if (firstTimes) "¿Qué estación? Puedes decir, por ejemplo: salidas de Atocha." else "¿Qué estación?"
+        val hasHome = VoicePrefs.homeStation(context) != null
+        val ask = when {
+            hasHome -> "¿Qué estación? Puedes decir: mi estación."
+            firstTimes -> "¿Qué estación? Puedes decir, por ejemplo: salidas de Atocha."
+            else -> "¿Qué estación?"
+        }
         if (continuous) say(ask) else say(ask) { VoiceControl.launcher?.invoke() }
     }
 
@@ -141,18 +146,42 @@ object VoiceSession {
             else -> {}
         }
 
-        // ¿Nombra una estación? («salidas de Sants», «Atocha»…)
         val named = req.station?.let { matchStation(listOf(it), stations()) }
-        if (named != null && named.id != st?.id) {
-            pending = req.takeIf { it.isQuestion }
-            openStation(named)
+
+        // Guardar «mi estación»: la nombrada o, si no, la que está abierta
+        if (req.intent == VoiceIntent.SetHome) {
+            val target = named ?: st
+            if (target == null) say("¿Qué estación quieres guardar? Dime su nombre, o ábrela y di: guardar como mi estación.")
+            else {
+                ctx?.let { VoicePrefs.setHomeStation(it, target.id) }
+                say("Guardada ${target.name} como tu estación. Puedes decir: salidas de mi estación.")
+            }
             return
+        }
+        // «Mi estación»
+        val home = if (req.home) ctx?.let { c -> VoicePrefs.homeStation(c) }?.let { id -> stations().firstOrNull { it.id == id } } else null
+        if (req.home && named == null && home == null) {
+            say(if (stations().isEmpty()) "Los datos de las estaciones todavía se están cargando. Inténtalo de nuevo en unos segundos."
+                else "Todavía no has guardado tu estación. Abre una y di: guardar como mi estación.")
+            return
+        }
+        // ¿Nombra una estación? («salidas de Sants», «Atocha», «mi estación»…)
+        val target = named ?: home
+        if (target != null && target.id != st?.id) {
+            pending = req.takeIf { it.isQuestion }
+            openStation(target)
+            return
+        }
+        // Pregunta sin estación («salidas a Valencia»): se usa la última consultada
+        if (st == null && target == null && req.isQuestion && req.station == null) {
+            val last = ctx?.let { c -> VoicePrefs.lastStation(c) }?.let { id -> stations().firstOrNull { it.id == id } }
+            if (last != null) { pending = req; openStation(last); return }
         }
         // Pregunta sobre la estación abierta (o repite el resumen si solo dijo su nombre)
         if (st != null && b != null) {
             when {
                 req.isQuestion -> answer(req, st, b, header = null)
-                named != null -> say(briefText(st, b, alerts(), System.currentTimeMillis() / 1000) + " " + VOICE_PROMPT)
+                target != null -> say(briefText(st, b, alerts(), System.currentTimeMillis() / 1000) + " " + VOICE_PROMPT)
                 else -> say("No te he entendido. $VOICE_PROMPT")
             }
             return
@@ -192,6 +221,7 @@ object VoiceSession {
     // ───────── Cuando llega el tablero de la estación abierta ─────────
     fun onBoard(s: Station, b: StationBoard) {
         station = s; board = b
+        ctx?.let { VoicePrefs.setLastStation(it, s.id) }
         topic = null; offset = 0; hasMore = false
         awaiting = false
         val req = pending

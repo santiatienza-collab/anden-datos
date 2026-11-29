@@ -5,7 +5,7 @@ package com.anden.miapp
  * Tras abrir una estación, la persona puede preguntar: salidas, llegadas, retrasos, ascensores, avisos, más, repite, ayuda…
  * Las respuestas son cortas (3 trenes cada vez) y se continúa con «más».
  */
-enum class VoiceIntent { Departures, Arrivals, Delays, Accessibility, Alerts, More, Repeat, Help, OtherStation, Stop, Exit, Unknown }
+enum class VoiceIntent { Departures, Arrivals, Delays, Accessibility, Alerts, More, Repeat, Help, OtherStation, Stop, Exit, SetHome, Unknown }
 
 private val STOP_WORDS = setOf("para", "calla", "callate", "silencio", "basta", "cancela", "cancelar", "detente", "alto")
 private val MORE_WORDS = setOf("mas", "siguiente", "continua", "continuar", "sigue", "adelante", "venga")
@@ -19,6 +19,8 @@ fun parseIntent(phrases: List<String>): VoiceIntent {
         fun has(vararg stems: String) = w.any { x -> stems.any { x.startsWith(it) } }
         fun phrase(p: String) = " $t ".contains(" $p ")
         val r = when {
+            (has("guard", "record", "memoriz", "establec", "defin", "fij") || phrase("esta es") || phrase("pon")) &&
+                (phrase("mi estacion") || phrase("favorita") || phrase("esta estacion")) -> VoiceIntent.SetHome
             w.any { it in setOf("adios", "salir", "terminar", "finalizar") } || phrase("hasta luego") || phrase("nada mas") -> VoiceIntent.Exit
             w.any { it in STOP_WORDS } -> VoiceIntent.Stop
             has("repit") || phrase("otra vez") || phrase("de nuevo") -> VoiceIntent.Repeat
@@ -48,6 +50,8 @@ data class VoiceRequest(
     val line: String?,
     /** Pidió «el próximo» (uno solo), no «las salidas». */
     val singular: Boolean,
+    /** Dijo «mi estación» (la guardada). */
+    val home: Boolean = false,
 ) {
     /** Es una pregunta sobre trenes/avisos (hay que contestarla), no solo el nombre de una estación. */
     val isQuestion get() = intent in setOf(VoiceIntent.Departures, VoiceIntent.Arrivals, VoiceIntent.Delays, VoiceIntent.Accessibility, VoiceIntent.Alerts) || place != null || line != null
@@ -60,7 +64,7 @@ private val NOISE = setOf(
     "tren", "trenes", "proximo", "proximos", "proxima", "proximas", "siguiente", "siguientes", "primer", "cuando", "cuanto", "hay", "ascensor", "ascensores",
     "escalera", "escaleras", "aviso", "avisos", "huelga", "huelgas", "obra", "obras", "horario", "horarios", "informacion", "dime", "dame", "quiero", "saber",
     "ver", "consulta", "consultar", "ponme", "abre", "abrir", "estado", "como", "esta", "estan", "funcionan", "funciona", "que", "hora", "ahora", "me",
-    "puedes", "decir", "decirme", "mi", "linea", "problemas", "problema", "mecanicas", "mecanica", "accesibilidad", "incidencias", "incidencia", "autobuses", "autobus",
+    "puedes", "decir", "decirme", "mi", "guarda", "guardar", "guardala", "recuerda", "recordar", "favorita", "casa", "es", "como", "esta", "pon", "linea", "problemas", "problema", "mecanicas", "mecanica", "accesibilidad", "incidencias", "incidencia", "autobuses", "autobus",
 )
 private val ARTICLES = setOf("de", "del", "la", "el", "los", "las", "en", "un", "una", "por", "favor", "al", "estacion", "para", "con")
 private val PLACE_MARKERS = setOf("hacia", "destino", "desde", "procedente", "procedentes", "origen")
@@ -86,14 +90,16 @@ fun parseRequest(phrases: List<String>): VoiceRequest {
         }
         val stationTokens = (if (cut >= 0) w.subList(0, cut) else w).filter { it !in NOISE && it !in ARTICLES }
         val placeTokens = if (cut >= 0) w.subList(cut + 1, w.size).filter { it !in NOISE && it !in ARTICLES && it !in PLACE_MARKERS } else emptyList()
+        val home = " mi estacion " in t || " mi parada " in t || " de casa " in t || " mia " in t
         val req = VoiceRequest(
             intent = intent,
+            home = home,
             station = stationTokens.joinToString(" ").ifBlank { null },
             place = placeTokens.joinToString(" ").ifBlank { null },
             line = line,
             singular = singular,
         )
-        if (req.intent != VoiceIntent.Unknown || req.station != null || req.place != null || req.line != null) return req
+        if (req.intent != VoiceIntent.Unknown || req.home || req.station != null || req.place != null || req.line != null) return req
         if (fallback == null) fallback = req
     }
     return fallback ?: VoiceRequest(VoiceIntent.Unknown, null, null, null, false)

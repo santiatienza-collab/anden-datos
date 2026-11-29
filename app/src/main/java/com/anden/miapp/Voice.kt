@@ -27,6 +27,11 @@ object VoicePrefs {
 
     /** Cuántas conversaciones por voz se han abierto: las primeras veces el mensaje inicial incluye un ejemplo. */
     fun voiceSessions(c: Context) = p(c).getInt("voice_sessions", 0)
+    /** «Mi estación» (guardada por voz) y la última estación consultada. */
+    fun homeStation(c: Context): String? = p(c).getString("voice_home", null)
+    fun setHomeStation(c: Context, id: String) = p(c).edit().putString("voice_home", id).apply()
+    fun lastStation(c: Context): String? = p(c).getString("voice_last", null)
+    fun setLastStation(c: Context, id: String) = p(c).edit().putString("voice_last", id).apply()
     fun countVoiceSession(c: Context) = p(c).edit().putInt("voice_sessions", voiceSessions(c) + 1).apply()
 }
 

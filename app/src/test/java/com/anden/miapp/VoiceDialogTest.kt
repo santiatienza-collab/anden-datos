@@ -208,4 +208,36 @@ class VoiceDialogTest {
         val (t, _) = delaysTopic(board(rows()), 1_000, line = "c7").page(0)
         assertTrue(t, "13:32" in t && "21 minutos" in t && "13:50" !in t)
     }
+
+    // ───────── Fase 3: mi estación ─────────
+    @Test fun `salidas de mi estacion`() {
+        val r = req("salidas de mi estación")
+        assertTrue(r.home)
+        assertEquals(VoiceIntent.Departures, r.intent)
+        assertEquals(null, r.station)
+    }
+
+    @Test fun `solo mi estacion`() {
+        val r = req("mi estación")
+        assertTrue(r.home)
+        assertEquals(null, r.station)
+    }
+
+    @Test fun `guardar la estacion abierta o una nombrada`() {
+        listOf("guardar esta estación como mi estación", "esta es mi estación", "guarda como favorita").forEach {
+            val r = req(it)
+            assertEquals(it, VoiceIntent.SetHome, r.intent)
+            assertEquals(it, null, r.station)
+        }
+        val n = req("guarda Atocha como mi estación")
+        assertEquals(VoiceIntent.SetHome, n.intent)
+        assertEquals("atocha", n.station)
+    }
+
+    @Test fun `retrasos sin estacion siguen siendo pregunta sin nombre`() {
+        val r = req("salidas a Valencia")
+        assertEquals(null, r.station)
+        assertEquals("valencia", r.place)
+        assertTrue(r.isQuestion)
+    }
 }
