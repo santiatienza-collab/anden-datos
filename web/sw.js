@@ -1,7 +1,7 @@
 // Service worker de Andén: hace la web app instalable (iPhone, iPad, Mac, Android) y la abre aunque no haya conexión.
 // Solo guarda la "carcasa" de la página (HTML, CSS, JS, iconos y fuentes). Los DATOS (api/…, health.json) NUNCA se guardan:
 // siempre se piden a la red, para no mostrar nunca retrasos o alertas antiguas como si fueran actuales.
-const CACHE = 'anden-shell-v1';
+const CACHE = 'anden-shell-v2';
 const SHELL = ['./', 'index.html', 'app.js', 'voz.js', 'style.css', 'icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'fonts/inter-latin-wght-normal.woff2'];
 
 self.addEventListener('install', (e) => {
