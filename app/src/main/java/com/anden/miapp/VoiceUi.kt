@@ -56,8 +56,8 @@ fun MicButton(onClick: () -> Unit, listening: Boolean = false, active: Boolean =
 private val TUTORIAL_STEPS = listOf(
     "Andén te lee en voz alta las incidencias de una estación: ascensores y escaleras averiados, retrasos, obras y mantenimiento, huelgas y autobuses sustitutorios.",
     "Para activarlo, ve a Ajustes, sección Accesibilidad por voz, y enciende Control por voz e Información por audio. También puedes pulsar Activar ahora.",
-    "Con el control por voz activado aparece un botón de micrófono abajo a la derecha. Púlsalo y di el nombre de la estación, por ejemplo: Atocha, o Sants. La primera vez, el móvil te pedirá permiso para usar el micrófono.",
-    "La aplicación abre la estación y te lee un resumen corto. Después puedes preguntar: salidas, llegadas, retrasos, ascensores o avisos. Di más, para seguir la lista; repite; ayuda, para oír todo lo que puedes pedir; y salir, para terminar.",
+    "Con el control por voz activado aparece un botón de micrófono abajo a la derecha. Púlsalo, acepta el permiso del micrófono la primera vez, y habla tras el pitido. Puedes decir una frase completa: salidas de Atocha a Alcalá, el próximo tren a Guadalajara, retrasos en Sants o línea C3.",
+    "Después de cada respuesta puedes decir: más, repite, ayuda, otra estación o salir. Di guardar como mi estación, y la próxima vez bastará decir: salidas de mi estación. Mientras escuchas, Andén te avisa solo si se cancela o se retrasa mucho un tren; di no me avises para evitarlo.",
     "Puedes volver a ver este tutorial cuando quieras desde Ajustes.",
 )
 
