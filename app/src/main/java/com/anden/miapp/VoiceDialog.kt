@@ -229,4 +229,5 @@ const val VOICE_PROMPT = "Puedes decir: salidas, llegadas, retrasos, ascensores,
 const val VOICE_HELP = "Puedes decir: salidas, para las próximas salidas. Llegadas. Retrasos, para ver solo los trenes con problemas. " +
     "Ascensores. Avisos, para huelgas, obras y autobuses. También puedes concretar: salidas a Alcalá, llegadas desde Guadalajara, o línea C3. " +
     "Avísame, para que te avise de nuevos retrasos graves mientras escuchas; no me avises, para dejar de hacerlo. " +
+    "Guardar como mi estación, para guardar la estación abierta; después podrás decir: salidas de mi estación. Para cambiarla, abre otra y vuelve a decir guardar como mi estación. " +
     "Más, para seguir con la lista. Repite. Otra estación. Y salir, para terminar."
