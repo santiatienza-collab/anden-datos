@@ -225,7 +225,8 @@
   let lastFocus = null;
   function openPanel(first) {
     lastFocus = document.activeElement; renderPanel(first); panel.hidden = false;
-    const f = panel.querySelector('button, input'); if (f) f.focus();
+    const h = $v('#voz-title'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    const bx = panel.querySelector('.voz-box'); if (bx) bx.scrollTop = 0;
   }
   function closePanel() { stopSpeaking(); panel.hidden = true; prefs.seen = true; save(); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
   btn.onclick = () => openPanel(false);
