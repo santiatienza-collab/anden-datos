@@ -190,3 +190,12 @@ body:has(#detail:not([hidden])) #voz-mic { bottom: calc(70vh + 10px); }
 #ios-aviso { position: fixed; left: 10px; right: 10px; bottom: 12px; z-index: 50; display: flex; align-items: center; gap: 10px; background: var(--yellow); color: var(--g950); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.35; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
 #ios-aviso span { flex: 1; } #ios-aviso svg { vertical-align: -3px; }
 #ios-aviso button { flex: none; background: none; border: 0; font-size: 18px; color: var(--g950); cursor: pointer; padding: 4px 8px; }
+
+.voz-h3 { margin: 14px 0 6px; color: var(--yellow); font-size: 17px; }
+.voz-cmds { margin: 0 0 8px; } .voz-cmds dt { font-weight: 700; margin-top: 8px; } .voz-cmds dd { margin: 2px 0 0; color: var(--g200, #ddd); }
+
+.voz-cards { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.voz-cards li { display: flex; gap: 12px; align-items: center; background: var(--g900); border-radius: 12px; padding: 10px 12px; }
+.voz-cards .vi { font-size: 24px; flex: none; }
+.voz-cards b { color: var(--yellow); font-size: 16px; display: block; }
+.voz-cards small { color: var(--g400); font-size: 12.5px; }

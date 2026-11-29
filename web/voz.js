@@ -164,11 +164,22 @@
   const say = (msg) => { live.textContent = ''; clearTimeout(liveTimer); liveTimer = setTimeout(() => (live.textContent = msg), 50); };
 
   const TUTORIAL = [
-    'Andén te lee en voz alta las incidencias de una estación: ascensores y escaleras averiados, retrasos, obras y mantenimiento, huelgas y autobuses sustitutorios.',
-    'Para activarlo, enciende Control por voz e Información por audio en este panel, o pulsa Activar ahora.',
-    'Con el control por voz activado aparece un botón grande de micrófono en la esquina inferior derecha. Púlsalo, o pulsa la tecla V, acepta el permiso del micrófono la primera vez, y habla tras el pitido. Puedes decir una frase completa: salidas de Atocha a Alcalá, el próximo tren a Guadalajara, retrasos en Sants o línea C3.',
-    'Después de cada respuesta puedes decir: más, repite, ayuda, otra estación o salir. Di guardar como mi estación, y la próxima vez bastará decir: salidas de mi estación. Para cambiarla, abre otra estación y di de nuevo guardar como mi estación. Mientras escuchas, Andén te avisa solo si se cancela o se retrasa mucho un tren; di no me avises para evitarlo.',
-    'Puedes volver a abrir este panel con el botón Voz de la cabecera.',
+    'Andén te lee en voz alta las incidencias de una estación y contesta a tus preguntas sobre trenes.',
+    'Enciende Control por voz e Información por audio en este panel, o pulsa Activar ahora.',
+    'Pulsa el botón de micrófono (o la tecla V), acepta el permiso la primera vez, espera el pitido y habla. Mira abajo qué puedes decir.',
+  ];
+
+  const COMMANDS = [
+    ['🚉', 'Atocha', 'Abre la estación'],
+    ['🕒', 'Salidas · Llegadas', 'Próximos trenes'],
+    ['⚠️', 'Retrasos', 'Solo trenes con problemas'],
+    ['🛗', 'Ascensores', 'Escaleras y accesibilidad'],
+    ['📢', 'Avisos', 'Huelgas, obras, autobuses'],
+    ['🎯', 'Salidas a Alcalá · Línea C3', 'Filtra por destino o línea'],
+    ['➕', 'Más · Repite', 'Sigue la lista o repite'],
+    ['⭐', 'Guardar como mi estación', 'Después: «Mi estación». Repítelo con otra para cambiarla'],
+    ['🔔', 'Avísame · No me avises', 'Aviso si hay retraso grave'],
+    ['❓', 'Ayuda · Para · Salir', 'Comandos, callar, terminar'],
   ];
 
   const mic = document.createElement('button');
@@ -193,15 +204,17 @@
     panel.innerHTML =
       '<div class="voz-box"><h2 id="voz-title">Voz para personas invidentes</h2>' +
       '<ol>' + TUTORIAL.map((t) => '<li>' + esc2(t) + '</li>').join('') + '</ol>' +
+      '<h3 class="voz-h3">Qué puedes decir</h3><ul class="voz-cards">' + COMMANDS.map(([i, p, d]) => '<li><span class="vi" aria-hidden="true">' + i + '</span><span><b>«' + esc2(p) + '»</b><small>' + esc2(d) + '</small></span></li>').join('') + '</ul>' +
       '<label class="voz-sw"><input type="checkbox" role="switch" id="voz-c"' + (prefs.control ? ' checked' : '') + (srOk ? '' : ' disabled') + '> <span><b>Control por voz</b><small>' +
         (srOk ? 'Aparece un botón de micrófono: pregunta por salidas, llegadas, retrasos o avisos de una estación y la web te contesta.' : 'Tu navegador no admite el reconocimiento de voz. Usa Chrome, Edge o Safari.') + '</small></span></label>' +
       '<label class="voz-sw"><input type="checkbox" role="switch" id="voz-a"' + (prefs.audio ? ' checked' : '') + (ttsOk ? '' : ' disabled') + '> <span><b>Información por audio</b><small>' +
         (ttsOk ? 'Al abrir una estación, la web lee en voz alta ascensores averiados, retrasos, obras, huelgas y autobuses.' : 'Tu navegador no admite la lectura en voz alta.') + '</small></span></label>' +
       '<p class="voz-note">El reconocimiento de voz lo hace tu navegador (en Chrome y Edge, mediante el servicio de voz de Google o Microsoft): Andén solo recibe el texto de lo que dices y no guarda tu voz. El navegador te pedirá permiso para usar el micrófono.</p>' +
-      '<div class="voz-actions"><button type="button" id="voz-hear" class="btn2">🔊 Escuchar este tutorial</button>' +
+      '<div class="voz-actions"><button type="button" id="voz-cmds" class="btn2">🔊 Escuchar los comandos</button><button type="button" id="voz-hear" class="btn2">🔊 Escuchar este tutorial</button>' +
       (first ? '<button type="button" id="voz-now" class="btn2 main">Activar ahora</button><button type="button" id="voz-no" class="btn2">Ahora no</button>' : '<button type="button" id="voz-close" class="btn2 main">Cerrar</button>') + '</div></div>';
     $v('#voz-c').onchange = (e) => { prefs.control = e.target.checked; save(); apply(); };
     $v('#voz-a').onchange = (e) => { prefs.audio = e.target.checked; save(); if (!prefs.audio) stopSpeaking(); };
+    $v('#voz-cmds').onclick = () => speak(HELP);
     $v('#voz-hear').onclick = () => speak('Tutorial de voz para personas invidentes. ' + TUTORIAL.join(' '));
     if (first) {
       $v('#voz-now').onclick = () => { if (SR) prefs.control = true; if (synth) prefs.audio = true; prefs.seen = true; save(); apply(); closePanel(); };

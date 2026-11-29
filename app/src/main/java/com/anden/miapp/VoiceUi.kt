@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,11 +55,23 @@ fun MicButton(onClick: () -> Unit, listening: Boolean = false, active: Boolean =
 }
 
 private val TUTORIAL_STEPS = listOf(
-    "Andén te lee en voz alta las incidencias de una estación: ascensores y escaleras averiados, retrasos, obras y mantenimiento, huelgas y autobuses sustitutorios.",
-    "Para activarlo, ve a Ajustes, sección Accesibilidad por voz, y enciende Control por voz e Información por audio. También puedes pulsar Activar ahora.",
-    "Con el control por voz activado aparece un botón de micrófono abajo a la derecha. Púlsalo, acepta el permiso del micrófono la primera vez, y habla tras el pitido. Puedes decir una frase completa: salidas de Atocha a Alcalá, el próximo tren a Guadalajara, retrasos en Sants o línea C3.",
-    "Después de cada respuesta puedes decir: más, repite, ayuda, otra estación o salir. Di guardar como mi estación, y la próxima vez bastará decir: salidas de mi estación. Para cambiarla, abre otra estación y di de nuevo guardar como mi estación. Mientras escuchas, Andén te avisa solo si se cancela o se retrasa mucho un tren; di no me avises para evitarlo.",
-    "Puedes volver a ver este tutorial cuando quieras desde Ajustes.",
+    "Andén te lee en voz alta las incidencias de una estación y contesta a tus preguntas sobre trenes.",
+    "Actívalo en Ajustes, sección Accesibilidad por voz (Control por voz e Información por audio), o pulsa Activar ahora.",
+    "Pulsa el botón del micrófono, acepta el permiso la primera vez, espera el pitido y habla. Mira abajo qué puedes decir.",
+)
+
+/** Tarjetas de comandos: icono, lo que se dice y para qué sirve. */
+private val COMMAND_CARDS = listOf(
+    Triple("🚉", "Atocha", "Abre la estación"),
+    Triple("🕒", "Salidas · Llegadas", "Próximos trenes"),
+    Triple("⚠️", "Retrasos", "Solo trenes con problemas"),
+    Triple("🛗", "Ascensores", "Escaleras y accesibilidad"),
+    Triple("📢", "Avisos", "Huelgas, obras, autobuses"),
+    Triple("🎯", "Salidas a Alcalá · Línea C3", "Filtra por destino o línea"),
+    Triple("➕", "Más · Repite", "Sigue la lista o repite"),
+    Triple("⭐", "Guardar como mi estación", "Después: «Mi estación». Repítelo con otra para cambiarla"),
+    Triple("🔔", "Avísame · No me avises", "Aviso si hay retraso grave"),
+    Triple("❓", "Ayuda · Para · Salir", "Comandos, callar, terminar"),
 )
 
 /** Tutorial breve de la accesibilidad por voz: se muestra al empezar y se puede leer en voz alta. */
@@ -76,6 +89,24 @@ fun VoiceTutorialDialog(onClose: (enable: Boolean) -> Unit) {
                     Text("${i + 1}. $t", color = AndenWhite, fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 Spacer(Modifier.height(4.dp))
+                Text("Todos los comandos de voz", color = AndenYellow, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                COMMAND_CARDS.forEach { (icon, say, what) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Gray950).padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(icon, fontSize = 24.sp)
+                        Column {
+                            Text("«" + say + "»", color = AndenYellow, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(what, color = Gray400, fontSize = 12.sp)
+                        }
+                    }
+                }
+                Text(
+                    "Escuchar los comandos", color = AndenYellow, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Gray950)
+                        .clickable { Speaker.speak(context, VOICE_HELP) }.padding(14.dp),
+                )
                 Text(
                     "Escuchar este tutorial", color = AndenYellow, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Gray950)
