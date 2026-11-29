@@ -436,6 +436,12 @@ fun MapScreen(
             Speaker.speak(context, "Estación de ${st.name}. No he podido cargar la información ahora mismo. Comprueba tu conexión.")
         }
     }
+    // Conversación abierta: cada actualización del tablero puede traer novedades graves que se avisan sin preguntar
+    LaunchedEffect(board) {
+        val st = station ?: return@LaunchedEffect
+        val b = board?.takeIf { it.station.id == st.id } ?: return@LaunchedEffect
+        if (VoiceSession.active && !VoiceSession.awaiting) VoiceSession.onRefresh(st, b)
+    }
     LaunchedEffect(station == null) { if (station == null) Speaker.stop() }
 
     // Alertas críticas en neón: siempre las críticas y, además, las que se hayan pedido ver.

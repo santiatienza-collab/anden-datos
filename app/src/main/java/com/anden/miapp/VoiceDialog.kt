@@ -5,7 +5,7 @@ package com.anden.miapp
  * Tras abrir una estación, la persona puede preguntar: salidas, llegadas, retrasos, ascensores, avisos, más, repite, ayuda…
  * Las respuestas son cortas (3 trenes cada vez) y se continúa con «más».
  */
-enum class VoiceIntent { Departures, Arrivals, Delays, Accessibility, Alerts, More, Repeat, Help, OtherStation, Stop, Exit, SetHome, Unknown }
+enum class VoiceIntent { Departures, Arrivals, Delays, Accessibility, Alerts, More, Repeat, Help, OtherStation, Stop, Exit, SetHome, WatchOn, WatchOff, Unknown }
 
 private val STOP_WORDS = setOf("para", "calla", "callate", "silencio", "basta", "cancela", "cancelar", "detente", "alto")
 private val MORE_WORDS = setOf("mas", "siguiente", "continua", "continuar", "sigue", "adelante", "venga")
@@ -19,6 +19,8 @@ fun parseIntent(phrases: List<String>): VoiceIntent {
         fun has(vararg stems: String) = w.any { x -> stems.any { x.startsWith(it) } }
         fun phrase(p: String) = " $t ".contains(" $p ")
         val r = when {
+            phrase("no me avises") || phrase("no avises") || phrase("deja de avisar") || phrase("sin avisos") || phrase("no quiero avisos") -> VoiceIntent.WatchOff
+            has("avisame", "avisar", "avisa") && !has("aviso") -> VoiceIntent.WatchOn
             (has("guard", "record", "memoriz", "establec", "defin", "fij") || phrase("esta es") || phrase("pon")) &&
                 (phrase("mi estacion") || phrase("favorita") || phrase("esta estacion")) -> VoiceIntent.SetHome
             w.any { it in setOf("adios", "salir", "terminar", "finalizar") } || phrase("hasta luego") || phrase("nada mas") -> VoiceIntent.Exit
@@ -187,6 +189,18 @@ fun delaysTopic(board: StationBoard, now: Long, place: String? = null, line: Str
     return Topic("De las próximas ${next.size} salidas$of, ${plural(bad.size, "tiene problemas", "tienen problemas")}.", bad.map { rowSentence(it, false) }, none)
 }
 
+/** Salidas (de las próximas 10) canceladas o con 10 min o más de retraso, con una clave que cambia si cambia su estado. */
+private fun problemRows(board: StationBoard, now: Long) =
+    board.departures.filter { it.expectedEpoch >= now - 60 }.sortedBy { it.expectedEpoch }.take(10)
+        .filter { it.status == BoardStatus.Cancelled || (it.delayMin ?: 0) >= 10 }
+
+fun problemKeys(board: StationBoard, now: Long): Set<String> =
+    problemRows(board, now).map { "${it.tripId}|${it.status}|${(it.delayMin ?: 0) / 5}" }.toSet()
+
+/** Novedades desde [seen]: frases de los trenes que acaban de cancelarse o de retrasarse mucho. */
+fun newProblems(seen: Set<String>, board: StationBoard, now: Long): List<String> =
+    problemRows(board, now).filter { "${it.tripId}|${it.status}|${(it.delayMin ?: 0) / 5}" !in seen }.map { rowSentence(it, false) }
+
 fun accessibilityTopic(board: StationBoard) = Topic("", accessibilitySentences(board), "No constan avisos de ascensores o escaleras averiados.")
 
 fun alertsTopic(station: Station, board: StationBoard, alerts: List<AlertItem>): Topic {
@@ -214,4 +228,5 @@ fun briefText(station: Station, board: StationBoard, alerts: List<AlertItem>, no
 const val VOICE_PROMPT = "Puedes decir: salidas, llegadas, retrasos, ascensores, avisos, o ayuda."
 const val VOICE_HELP = "Puedes decir: salidas, para las próximas salidas. Llegadas. Retrasos, para ver solo los trenes con problemas. " +
     "Ascensores. Avisos, para huelgas, obras y autobuses. También puedes concretar: salidas a Alcalá, llegadas desde Guadalajara, o línea C3. " +
+    "Avísame, para que te avise de nuevos retrasos graves mientras escuchas; no me avises, para dejar de hacerlo. " +
     "Más, para seguir con la lista. Repite. Otra estación. Y salir, para terminar."

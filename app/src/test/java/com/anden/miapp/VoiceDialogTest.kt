@@ -240,4 +240,26 @@ class VoiceDialogTest {
         assertEquals("valencia", r.place)
         assertTrue(r.isQuestion)
     }
+
+    // ───────── Fase 4: avisos espontáneos ─────────
+    @Test fun `avisame y no me avises`() {
+        assertEquals(VoiceIntent.WatchOn, parseIntent(listOf("avísame de los retrasos")))
+        assertEquals(VoiceIntent.WatchOn, parseIntent(listOf("avísame")))
+        assertEquals(VoiceIntent.WatchOff, parseIntent(listOf("no me avises")))
+        assertEquals(VoiceIntent.Alerts, parseIntent(listOf("avisos")))
+    }
+
+    @Test fun `solo se avisa de lo nuevo y grave`() {
+        val ok = row("C2", "13:40", 0, BoardStatus.OnTime, "Guadalajara")
+        val b1 = board(listOf(ok, row("C7", "13:50", 3, BoardStatus.OnTime, "Alcalá de Henares")))
+        val seen = problemKeys(b1, 1_000)
+        assertTrue(seen.isEmpty())
+        assertTrue(newProblems(seen, b1, 1_000).isEmpty())
+        val b2 = board(listOf(ok, row("C7", "13:50", 21, BoardStatus.Delayed, "Alcalá de Henares")))
+        val n = newProblems(seen, b2, 1_000)
+        assertEquals(1, n.size)
+        assertTrue(n[0], "21 minutos" in n[0])
+        // ya avisado: no se repite
+        assertTrue(newProblems(problemKeys(b2, 1_000), b2, 1_000).isEmpty())
+    }
 }

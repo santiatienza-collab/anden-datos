@@ -87,6 +87,10 @@ object VoiceSession {
     private var lastText = ""
     private var idle = 0
     private var busyRetries = 0
+    /** Avisos espontáneos de nuevos retrasos graves o cancelaciones de la estación abierta. */
+    private var watch = true
+    private var seen: Set<String> = emptySet()
+    private var speaking = false
     private val main = Handler(Looper.getMainLooper())
 
     /** La pantalla principal indica cómo obtener estaciones y avisos y cómo abrir una estación en el mapa. */
@@ -105,7 +109,7 @@ object VoiceSession {
         this.continuous = continuous
         active = continuous
         idle = 0; busyRetries = 0
-        station = null; board = null; topic = null; awaiting = false; pending = null
+        station = null; board = null; topic = null; awaiting = false; pending = null; watch = true; seen = emptySet()
         val firstTimes = VoicePrefs.voiceSessions(context) < 3
         VoicePrefs.countVoiceSession(context)
         val hasHome = VoicePrefs.homeStation(context) != null
@@ -136,6 +140,8 @@ object VoiceSession {
             VoiceIntent.Exit -> { say("De acuerdo, hasta luego.") { stop() }; return }
             VoiceIntent.Stop -> { Speaker.stop(); listen(); return }
             VoiceIntent.Help -> { say(VOICE_HELP); return }
+            VoiceIntent.WatchOn -> { watch = true; say("Vale, te aviso si se cancela o se retrasa mucho algún tren de esta estación. $VOICE_PROMPT"); return }
+            VoiceIntent.WatchOff -> { watch = false; say("De acuerdo, no te avisaré. $VOICE_PROMPT"); return }
             VoiceIntent.OtherStation -> { station = null; board = null; topic = null; pending = null; say("¿Qué estación?"); return }
             VoiceIntent.Repeat -> { say(lastText.ifBlank { VOICE_PROMPT }); return }
             VoiceIntent.More -> {
@@ -222,12 +228,24 @@ object VoiceSession {
     fun onBoard(s: Station, b: StationBoard) {
         station = s; board = b
         ctx?.let { VoicePrefs.setLastStation(it, s.id) }
+        seen = problemKeys(b, System.currentTimeMillis() / 1000)
         topic = null; offset = 0; hasMore = false
         awaiting = false
         val req = pending
         pending = null
         if (req != null) answer(req, s, b, header = "Estación de ${s.name}.")
         else say(briefText(s, b, alerts(), System.currentTimeMillis() / 1000) + " " + VOICE_PROMPT)
+    }
+
+    /** Llega un tablero nuevo de la estación abierta (cada 30 s): si hay novedades graves y no se está hablando, se avisa. */
+    fun onRefresh(s: Station, b: StationBoard) {
+        if (!active || awaiting || !watch || station?.id != s.id || speaking || listening) return
+        val now = System.currentTimeMillis() / 1000
+        val fresh = newProblems(seen, b, now)
+        board = b
+        if (fresh.isEmpty()) { seen = problemKeys(b, now); return }
+        seen = problemKeys(b, now)
+        say("Novedad en ${s.name}. " + fresh.take(2).joinToString(" ") + if (fresh.size > 2) " Y ${fresh.size - 2} más; di retrasos para oírlos." else "")
     }
 
     private fun readTopic(t: Topic, header: String? = null) { topic = t; offset = 0; readPage(header) }
@@ -245,7 +263,8 @@ object VoiceSession {
         val c = ctx ?: return
         android.util.Log.i("AndenVoz", "dice: $text")
         listening = false
-        Speaker.speak(c, text) { if (then != null) then() else if (continuous && active) listen() }
+        speaking = true
+        Speaker.speak(c, text) { speaking = false; if (then != null) then() else if (continuous && active) listen() }
     }
 
     private fun listen() {
